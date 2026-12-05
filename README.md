@@ -1,2 +1,5 @@
 # KIOSQUE
-notre projet porte sur l'elaboration d'une application  de kiosque virtuelle dédie au call boxer pour le regard constant sur la gestion des différentes caisses d'argent: celle physique et celle electronique
+
+KIOSQUE est une application pour le tenancier ou la tenancière d'un point de dépôt et de retrait d'argent par téléphone.
+Elle suit les deux caisses du kiosque, les espèces et le solde électronique, à chaque opération (dépôt, retrait, transfert).
+Elle calcule la commission du jour, refuse une opération qu'une caisse ne couvre pas, et aide au rapprochement du soir.
