@@ -9,7 +9,7 @@
 
 | Module | Ce que ça fait | Responsable |
 |--------|----------------|-------------|
-| Règles | Opérations (dépôt, retrait, transfert), commission par tranches, refus si une caisse ne couvre pas, alerte de seuil bas | [EVEZO'O ONDO DANNE JUNIOR] |
+| REgles | Opérations (dépôt, retrait, transfert), commission par tranches, refus si une caisse ne couvre pas, alerte de seuil bas | [EVEZO'O ONDO DANNE JUNIOR] |
 | Écran | Interface du tenancier : saisie des opérations, affichage des deux caisses | [MAWAMBA CHEBOU LESLY ] |
 | Tests | Essais des règles, dont l'annulation d'une opération | [MAWAMBA CHEBOU LESLY ] |
 | Rapprochement | Attendu, compté, écart du soir | [EVEZO'O ONDO DANNE JUNIOR] |
