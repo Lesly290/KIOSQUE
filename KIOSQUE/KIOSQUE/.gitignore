@@ -1,0 +1,10 @@
+Build/
+.jenga/
+.nkcode/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.a
+*.lib
