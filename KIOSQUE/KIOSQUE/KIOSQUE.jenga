@@ -1,33 +1,46 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""KIOSQUE - workspace Jenga (genere par NKCode)."""
+"""KIOSQUE - workspace Jenga."""
 
 from Jenga import *
 from Jenga.GlobalToolchains import RegisterJengaGlobalToolchains
 
+# Le kit n'est necessaire que pour l'ecran. Decommente ces deux lignes quand
+# Kits/NKCanvas/NKCanvas.jenga existe a cote de ce fichier (et AVANT "with workspace").
+# kitpaths("Kits")
+# loadkit("NKCanvas")
+
 with workspace("KIOSQUE"):
     RegisterJengaGlobalToolchains()
     configurations(["Debug", "Release"])
-    targetoses([
-        TargetOS.WINDOWS,
-    ])
-    targetarchs([
-        TargetArch.X86_64,
-    ])
+    targetoses([TargetOS.WINDOWS])
+    targetarchs([TargetArch.X86_64])
+    startproject("tests")
 
-    # Project: modele
-    with project("modele"):
-        staticlib()
-        language("C++")
-        location("modele")
-        files(["src/**.cpp", "include/**.hpp"])
-
-        includedirs(["include"])
-    # Project: tests
+    # La logique est dans le dossier regle/ (fichiers .h seulement) : pas de
+    # bibliotheque a construire. Le test console l'inclut directement.
     with project("tests"):
         consoleapp()
         language("C++")
+        cppdialect("C++17")
         location("tests")
-        files(["src/**.cpp", "include/**.hpp"])
-        includedirs(["../modele/include"])
-        links(["modele"])
+        files(["*.cpp"])
+        objdir("%{wks.location}/Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+        targetdir("%{wks.location}/Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+        with filter("system:Windows"):
+            usetoolchain("clang-mingw")
+
+    # A activer quand ecran/main.cpp existe et que le kit est installe.
+    # with project("ecran"):
+    #     windowedapp()
+    #     language("C++")
+    #     cppdialect("C++17")
+    #     location("ecran")
+    #     files(["*.cpp"])
+    #     includedirs(["%{wks.location}/regle"])
+    #     objdir("%{wks.location}/Build/Obj/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+    #     targetdir("%{wks.location}/Build/Bin/%{cfg.buildcfg}-%{cfg.system}/%{prj.name}")
+    #     usenkcanvas()
+    #     with filter("system:Windows"):
+    #         usetoolchain("clang-mingw")
+
+  
