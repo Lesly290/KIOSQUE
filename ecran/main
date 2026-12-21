@@ -1,0 +1,255 @@
+#include <string>
+
+#include "NKWindow/NKMain.h"
+#include "NKWindow/Core/NkWindow.h"
+#include "NKWindow/Core/NkWindowConfig.h"
+#include "NKEvent/NkEventSystem.h"
+#include "NKEvent/NkWindowEvent.h"
+#include "NKEvent/NkKeyboardEvent.h"
+#include "NKEvent/NkMouseEvent.h"
+#include "NKCanvas/Core/NkContextDesc.h"
+#include "NKCanvas/Renderer/Targets/NkRenderWindow.h"
+#include "NKCanvas/Renderer/Core/NkIRenderer2D.h"
+#include "NKCanvas/Renderer/Resources/NkFont.h"
+#include "NKFont/Embedded/NkFontEmbedded.h"
+#include "NKCanvas/Renderer/Resources/NkSprite.h" // contient aussi NkText
+#include "NKTime/NkClock.h"
+#include "NKLogger/NkLog.h"
+
+#include "../regle/kiosque.h" // le modèle : aucune dépendance au kit
+#include "MesureImage.h"
+
+using namespace nkentseu;
+using namespace nkentseu::renderer;
+using renderer::NkRenderWindow;
+using renderer::NkColor2D;
+
+static void ConfigurerApplication(NkAppData &donnees) {
+    donnees.appName = "KIOSQUE";
+}
+NK_REGISTER_ENTRY_APPDATA_UPDATER(ConfigurerApplication)
+
+struct Bouton {
+    float32 x, y, l, h;
+    const char *texte;
+    int action;
+};
+
+// 123456 -> "123 456 FCFA"
+static std::string Fcfa(long valeur) {
+    const std::string chiffres = std::to_string(valeur < 0 ? -valeur : valeur);
+    std::string resultat;
+    int compte = 0;
+    for (int i = (int)chiffres.size() - 1; i >= 0; --i) {
+        resultat.insert(resultat.begin(), chiffres[(size_t)i]);
+        if (++compte % 3 == 0 && i > 0) {
+            resultat.insert(resultat.begin(), ' ');
+        }
+    }
+    return (valeur < 0 ? std::string("-") : std::string()) + resultat + " FCFA";
+}
+
+int nkmain(const NkEntryState &etat) {
+    (void)etat;
+
+    // 1) La fenêtre.
+    NkWindowConfig config;
+    config.title = "KIOSQUE";
+    config.width = 1000;
+    config.height = 640;
+    config.centered = true;
+    config.resizable = true;
+    config.bgColor = 0x1E2A3AFF;
+    NkWindow fenetre(config);
+    if (!fenetre.IsValid()) {
+        logger.Error("[Ecran] La fenêtre n'a pas pu être créée.");
+        return 1;
+    }
+
+    // 2) La cible de dessin.
+    NkContextDesc description;
+#if defined(NKENTSEU_PLATFORM_WINDOWS)
+    description.api = NkGraphicsApi::NK_GFX_API_DX11;
+#else
+    description.api = NkGraphicsApi::NK_GFX_API_OPENGLES;
+#endif
+    NkRenderWindow cible(fenetre, description);
+    if (!cible.IsValid()) {
+        logger.Error("[Ecran] Le canevas n'a pas pu être créé.");
+        return 1;
+    }
+
+    // 3) La police (chasse fixe : les chiffres s'alignent) et un texte réutilisé.
+    renderer::NkFont mono;
+    if (!mono.LoadEmbedded(*cible.GetRenderer(), NkEmbeddedFontId::DejaVuSansMono)) {
+        logger.Error("[Ecran] La police embarquée n'a pas pu être chargée.");
+        return 1;
+    }
+    NkText texte(mono, "x", 20);
+
+    // 4) Le modèle. Barème d'EXEMPLE : à remplacer par celui de ta personne.
+    Bareme bareme;
+    bareme.Ajouter(1, 50000, 100);
+    bareme.Ajouter(50001, 200000, 200);
+    Kiosque kiosque(100000, 200000, bareme);
+    const std::string numero = "670000000";
+    std::string message = "Prêt. Boutons ou touches D, R, T, U (annuler), C (clôturer).";
+
+    const Bouton boutons[4] = {
+        {30.f, 400.f, 220.f, 44.f, "Dépôt 20 000 [D]", 0},
+        {270.f, 400.f, 220.f, 44.f, "Retrait 30 000 [R]", 1},
+        {30.f, 454.f, 220.f, 44.f, "Transfert 10 000 [T]", 2},
+        {270.f, 454.f, 220.f, 44.f, "Annuler [U]", 3},
+    };
+
+    // Une action de l'utilisateur : elle appelle le modèle, puis note le résultat.
+    auto agir = [&](int action) {
+        if (action == 3) {
+            message = kiosque.AnnulerDerniere() ? "Dernière opération annulée"
+                                                : "Aucune opération à annuler";
+            return;
+        }
+        if (action == 4) {
+            kiosque.CloturerJournee();
+            message = "Journée clôturée";
+            return;
+        }
+        std::string nom;
+        bool accepte = false;
+        if (action == 0) {
+            nom = "Dépôt de 20 000";
+            accepte = kiosque.FaireDepot(20000, numero);
+        } else if (action == 1) {
+            nom = "Retrait de 30 000";
+            accepte = kiosque.FaireRetrait(30000, numero);
+        } else {
+            nom = "Transfert de 10 000";
+            accepte = kiosque.FaireTransfert(10000, numero);
+        }
+        message = accepte ? nom + " accepté" : "REFUSÉ : " + kiosque.DernierRefus();
+    };
+
+    // 5) Les événements.
+    bool continuer = true;
+    NkEventSystem &evenements = NkEvents();
+    evenements.AddEventCallback<NkWindowCloseEvent>([&](NkWindowCloseEvent *) { continuer = false; });
+    evenements.AddEventCallback<NkWindowResizeEvent>([&](NkWindowResizeEvent *e) {
+        if (e->GetWidth() > 0 && e->GetHeight() > 0) {
+            cible.OnResize(e->GetWidth(), e->GetHeight());
+        }
+    });
+    evenements.AddEventCallback<NkKeyPressEvent>([&](NkKeyPressEvent *e) {
+        switch (e->GetKey()) {
+        case NkKey::NK_ESCAPE: continuer = false; break;
+        case NkKey::NK_D: agir(0); break;
+        case NkKey::NK_R: agir(1); break;
+        case NkKey::NK_T: agir(2); break;
+        case NkKey::NK_U: agir(3); break;
+        case NkKey::NK_C: agir(4); break;
+        default: break;
+        }
+    });
+    evenements.AddEventCallback<NkMouseButtonPressEvent>([&](NkMouseButtonPressEvent *e) {
+        if (!e->IsLeft()) {
+            return;
+        }
+        const float32 sx = (float32)e->GetX();
+        const float32 sy = (float32)e->GetY();
+        for (const Bouton &b : boutons) {
+            if (sx >= b.x && sx <= b.x + b.l && sy >= b.y && sy <= b.y + b.h) {
+                agir(b.action);
+            }
+        }
+    });
+
+    // 6) Le dessin d'un texte : un seul objet NkText, réglé à chaque appel.
+    auto ecrire = [&](const std::string &s, float32 x, float32 y, uint32 taille, NkColor2D couleur) {
+        texte.SetCharacterSize(taille);
+        texte.SetString(s.c_str());
+        texte.SetFillColor(couleur);
+        texte.SetPosition({x, y});
+        cible.Draw(texte);
+    };
+
+    const NkColor2D blanc{255, 255, 255, 255};
+    const NkColor2D gris{170, 180, 195, 255};
+    const NkColor2D orange{242, 169, 59, 255};
+    const NkColor2D vert{46, 160, 120, 255};
+    const NkColor2D bleu{90, 160, 230, 255};
+    const NkColor2D fondBouton{50, 70, 100, 255};
+
+    // 7) La boucle : événements, mesure, dessin.
+    NkClock horloge;
+    MesureImage mesure;
+    bool premiereImage = true;
+    while (continuer && fenetre.IsOpen()) {
+        evenements.PollEvents();
+        const float32 dt = horloge.Tick().delta;
+        if (premiereImage) {
+            premiereImage = false; // la première image n'est pas représentative
+        } else {
+            mesure.Ajouter(dt);
+        }
+
+        const math::NkVec2u taille = cible.GetSize();
+        cible.Clear(NkColor2D{30, 42, 58, 255});
+        NkIRenderer2D &dessin = *cible.GetRenderer();
+
+        // Bandeau du haut.
+        dessin.DrawFilledRect({0.f, 0.f, (float32)taille.x, 56.f}, NkColor2D{0, 0, 0, 120});
+        ecrire("KIOSQUE", 24.f, 38.f, 28, blanc);
+
+        // Les deux caisses, avec une barre : leur part du total.
+        const long esp = kiosque.Especes();
+        const long ele = kiosque.Electronique();
+        const long total = esp + ele;
+        const float32 largeurMax = 440.f;
+        ecrire("Caisse espèces", 30.f, 100.f, 18, gris);
+        ecrire(Fcfa(esp), 30.f, 135.f, 30, blanc);
+        dessin.DrawFilledRect({30.f, 150.f, largeurMax, 14.f}, NkColor2D{60, 80, 110, 255});
+        if (total > 0 && esp > 0) {
+            dessin.DrawFilledRect({30.f, 150.f, largeurMax * (float32)esp / (float32)total, 14.f}, orange);
+        }
+        ecrire("Caisse électronique", 30.f, 210.f, 18, gris);
+        ecrire(Fcfa(ele), 30.f, 245.f, 30, blanc);
+        dessin.DrawFilledRect({30.f, 260.f, largeurMax, 14.f}, NkColor2D{60, 80, 110, 255});
+        if (total > 0 && ele > 0) {
+            dessin.DrawFilledRect({30.f, 260.f, largeurMax * (float32)ele / (float32)total, 14.f}, bleu);
+        }
+        ecrire("Commission du jour : " + Fcfa(kiosque.CommissionDuJour()), 30.f, 320.f, 22, vert);
+
+        // Les boutons.
+        for (const Bouton &b : boutons) {
+            dessin.DrawFilledRect({b.x, b.y, b.l, b.h}, fondBouton);
+            dessin.DrawRectOutline({b.x, b.y, b.l, b.h}, blanc, 1.f);
+            ecrire(b.texte, b.x + 14.f, b.y + 29.f, 18, blanc);
+        }
+        ecrire(message, 30.f, 540.f, 18, orange);
+
+        // La liste des opérations du jour (les 12 dernières).
+        ecrire("Opérations du jour", 520.f, 100.f, 22, blanc);
+        const auto &operations = kiosque.Operations();
+        if (operations.empty()) {
+            ecrire("(aucune)", 520.f, 140.f, 18, gris);
+        }
+        const size_t debut = operations.size() > 12 ? operations.size() - 12 : 0;
+        float32 y = 140.f;
+        for (size_t i = debut; i < operations.size(); ++i) {
+            const Operation &op = *operations[i];
+            ecrire(std::to_string(i + 1) + ". " + op.Nom() + " " + Fcfa(op.Montant()) + " (+" +
+                       std::to_string(op.Commission()) + ")",
+                   520.f, y, 18, blanc);
+            y += 26.f;
+        }
+
+        // La mesure du temps d'image.
+        ecrire(mesure.Rapport(), 30.f, (float32)taille.y - 16.f, 14, gris);
+
+        cible.Display();
+        NkClock::YieldThread();
+    }
+
+    fenetre.Close();
+    logger.Info("[Ecran] Mesure : {0}", mesure.Rapport().c_str());
+    return 0;
+}
